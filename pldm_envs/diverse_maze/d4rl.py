@@ -237,13 +237,30 @@ class D4RLDataset(torch.utils.data.Dataset):
                 chunks = l2_actions1.split(self.config.l2_step_skip)
                 l2_actions = torch.stack(chunks, dim=0)
             else:
-                raise NotImplementedError
+                l2_actions = torch.empty(0)
+
+            (
+                l2_dense_states,
+                l2_dense_locations,
+                _l2_dense_actions,
+                l2_dense_proprio_vel,
+                l2_dense_proprio_pos,
+            ) = self._load_data_from_start_idx(
+                episode_idx=episode_idx,
+                start_idx=start_idx,
+                length=self.l2_n_steps_total + self.config.stack_states - 1,
+                skip_frame=1,
+            )
         else:
             l2_states = torch.empty(0)
             l2_locations = torch.empty(0)
             l2_proprio_vel = torch.empty(0)
             l2_proprio_pos = torch.empty(0)
             l2_actions = torch.empty(0)
+            l2_dense_states = torch.empty(0)
+            l2_dense_locations = torch.empty(0)
+            l2_dense_proprio_vel = torch.empty(0)
+            l2_dense_proprio_pos = torch.empty(0)
 
         return D4RLSample(
             states=states,
@@ -257,4 +274,8 @@ class D4RLDataset(torch.utils.data.Dataset):
             l2_proprio_vel=l2_proprio_vel,
             l2_proprio_pos=l2_proprio_pos,
             l2_actions=l2_actions,
+            l2_dense_states=l2_dense_states,
+            l2_dense_locations=l2_dense_locations,
+            l2_dense_proprio_vel=l2_dense_proprio_vel,
+            l2_dense_proprio_pos=l2_dense_proprio_pos,
         )

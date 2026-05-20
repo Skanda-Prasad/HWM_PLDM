@@ -9,6 +9,7 @@ from pldm.models.predictors.enums import PredictorOutput, PredictorConfig
 from functools import reduce
 import operator
 from pldm.models.encoders.encoders import build_backbone
+from pldm.models.idm import InverseDynamicsModel
 from pldm.models.predictors.predictors import build_predictor
 
 
@@ -54,10 +55,18 @@ class JEPA(torch.nn.Module):
         pvel_dim=0,
         loc_dim=0,
         normalizer=None,
+        action_free: bool = True,
+        latent_action_dim: Optional[int] = None,
+        infer_actions_with_idm: bool = False,
+        idm_hidden_dim: int = 512,
+        idm_num_heads: int = 1,
+        num_high_level_queries: int = 1,
     ):
         super().__init__()
         self.config = config
         self.step_skip = step_skip
+        self.action_free = action_free
+        self.num_high_level_queries = num_high_level_queries
         # self.use_proprio_pos = use_proprio_pos
         # self.use_proprio_vel = use_proprio_vel
 
@@ -87,7 +96,19 @@ class JEPA(torch.nn.Module):
         else:
             self.repr_dim = self.spatial_repr_dim
 
-        if l2:
+        self.latent_action_dim = (
+            latent_action_dim
+            if latent_action_dim is not None
+            else self._infer_token_dim(self.spatial_repr_dim)
+        )
+
+        if self.action_free:
+            self.config.action_dim = self.latent_action_dim
+            self.config.predictor.z_dim = 0
+            self.config.predictor.posterior_input_dim = None
+            self.config.predictor.action_encoder_arch = "id"
+
+        if l2 and not self.action_free:
             if config.predictor.posterior_input_type == "term_states":
                 config.predictor.posterior_input_dim = self.repr_dim * 2
             elif config.predictor.posterior_input_type == "actions":
@@ -122,6 +143,49 @@ class JEPA(torch.nn.Module):
         self.using_proprio_vel = self.backbone.using_proprio and self.pvel_dim
         self.using_proprio = self.backbone.using_proprio
         self.using_location = self.backbone.using_location
+        self.idm = (
+            InverseDynamicsModel(
+                latent_dim=self.latent_action_dim,
+                hidden_dim=idm_hidden_dim,
+                num_heads=idm_num_heads,
+            )
+            if infer_actions_with_idm
+            else None
+        )
+
+    @staticmethod
+    def _infer_token_dim(spatial_repr_dim):
+        if isinstance(spatial_repr_dim, tuple):
+            return spatial_repr_dim[0]
+        return spatial_repr_dim
+
+    @staticmethod
+    def state_to_patch_tokens(state: torch.Tensor) -> torch.Tensor:
+        if state.ndim == 2:
+            return state.unsqueeze(1)
+        if state.ndim == 3:
+            return state
+        if state.ndim == 4:
+            return state.flatten(2).transpose(1, 2)
+        raise ValueError(f"Unsupported latent state shape {tuple(state.shape)}")
+
+    @classmethod
+    def pool_state_tokens(cls, state: torch.Tensor) -> torch.Tensor:
+        return cls.state_to_patch_tokens(state).mean(dim=1)
+
+    def infer_latent_actions(self, state_encs: torch.Tensor) -> torch.Tensor:
+        if self.idm is None:
+            raise ValueError("Cannot infer latent actions without an IDM")
+
+        T, batch_size = state_encs.shape[:2]
+        z_t = state_encs[:-1].reshape((T - 1) * batch_size, *state_encs.shape[2:])
+        z_next = state_encs[1:].reshape((T - 1) * batch_size, *state_encs.shape[2:])
+
+        a_low = self.idm(
+            self.state_to_patch_tokens(z_t),
+            self.state_to_patch_tokens(z_next),
+        )
+        return a_low.reshape(T - 1, batch_size, self.latent_action_dim)
 
     def subsampling_ratio(self):
         if self.l2 and self.step_skip:
@@ -199,6 +263,8 @@ class JEPA(torch.nn.Module):
         actions:
             (T-1)xBxA
         """
+        if self.action_free and self.idm is not None:
+            actions = None
 
         if input_states.shape[-1] != self.repr_dim:
             if self.backbone.using_proprio:
@@ -238,6 +304,8 @@ class JEPA(torch.nn.Module):
             )
 
         T = input_states.shape[0] - 1
+        if actions is None and self.idm is not None:
+            actions = self.infer_latent_actions(state_encs)
 
         pred_output = self.predictor.forward_multiple(
             state_encs=state_encs,

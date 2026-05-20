@@ -48,7 +48,7 @@ class SequencePredictor(torch.nn.Module):
                 z_dim=config.z_dim,
                 min_std=config.z_min_std,
             )
-            if config.posterior_arch == 'id_ln':
+            if config.posterior_arch == "id_ln":
                 self.posterior_model = IdLn(
                     input_dim=(
                         repr_dim * 2
@@ -58,7 +58,7 @@ class SequencePredictor(torch.nn.Module):
                     z_dim=config.z_dim,
                     min_std=config.z_min_std,
                 )
-            elif config.posterior_arch == 'analytical':
+            elif config.posterior_arch == "analytical":
                 self.posterior_model = AnalyticalPosterior(
                     min_std=config.z_min_std,
                 )
@@ -97,6 +97,17 @@ class SequencePredictor(torch.nn.Module):
     def _is_transformer(self):
         # Base implementation, overridden in TransformerPredictor
         return False
+
+    def _collapse_action_sequence(self, action):
+        # High-level action-free training/planning can pass H latent actions for a
+        # single transition. Existing predictors consume one vector, so we sum the
+        # gated sequence after masking out near-zero inactive vectors.
+        if action is not None and action.ndim == 3:
+            threshold = getattr(self, "active_action_threshold", 0.0)
+            gates = action.norm(dim=-1, keepdim=True)
+            action = action * (gates > threshold).to(action.dtype)
+            return action.sum(dim=1)
+        return action
 
     def _separate_obs_proprio_from_fused_repr(self, state_encs, ensemble_input=False):
         """
@@ -302,7 +313,7 @@ class SequencePredictor(torch.nn.Module):
 
             else:
                 prior = None
-                predictor_input.append(actions[i])
+                predictor_input.append(self._collapse_action_sequence(actions[i]))
 
             assert len(predictor_input) > 0
             curr_action = (

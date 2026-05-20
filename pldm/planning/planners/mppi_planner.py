@@ -45,6 +45,17 @@ class LearnedDynamics:
         self.state_dim = state_dim
         self.max_batch_size = 500
 
+    def _reshape_high_level_actions(self, action):
+        num_queries = getattr(self.model, "num_high_level_queries", 1)
+        action_dim = getattr(self.model.predictor, "action_dim", None)
+        if (
+            num_queries > 1
+            and action_dim is not None
+            and action.shape[-1] == num_queries * action_dim
+        ):
+            return action.reshape(*action.shape[:-1], num_queries, action_dim)
+        return action
+
     def __call__(
         self,
         state,
@@ -80,6 +91,7 @@ class LearnedDynamics:
         # introduce time dimension to action if needed
         if len(action.shape) < 3:
             action = action.unsqueeze(0)
+        action = self._reshape_high_level_actions(action)
 
         T = action.shape[0]
 
@@ -289,7 +301,8 @@ class MPPIPlanner:
     ):
         device = next(model.parameters()).device
 
-        latent_actions = l2 and model.config.predictor.z_dim > 0
+        action_free = getattr(model, "action_free", False)
+        latent_actions = action_free or (l2 and model.config.predictor.z_dim > 0)
         self.model = model
         self.config = config
         self.dynamics = LearnedDynamics(
@@ -300,16 +313,20 @@ class MPPIPlanner:
         self.action_normalizer = action_normalizer
         self.prober = prober
         self.latent_actions = latent_actions
+        self.action_free = action_free
         self.use_latent_mean_std = use_latent_mean_std
 
-        action_dim = model.predictor.action_dim
+        model_action_dim = model.predictor.action_dim
+        num_high_level_queries = (
+            getattr(model, "num_high_level_queries", 1) if action_free and l2 else 1
+        )
+        action_dim = model_action_dim * num_high_level_queries
         noise_mu = None
         u_init = None
 
         if (
             self.use_latent_mean_std
-            and
-            self.latent_actions
+            and self.latent_actions
             and hasattr(normalizer, "l2_latent_mean")
             and hasattr(normalizer, "l2_latent_std")
             and normalizer.l2_latent_mean is not None
@@ -492,10 +509,15 @@ class MPPIPlanner:
             actions = self.action_normalizer(actions)
 
         if self.l2:
-            if not self.latent_actions:
+            if self.action_free:
+                pass
+            elif not self.latent_actions:
                 actions = self.normalizer.unnormalize_l2_action(actions)
         else:
-            actions = self.normalizer.unnormalize_action(actions)
+            if self.action_free:
+                pass
+            else:
+                actions = self.normalizer.unnormalize_action(actions)
 
         self.dynamics.after_planning_callback()
         self.last_plan_size = plan_size

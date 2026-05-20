@@ -18,6 +18,9 @@ class TwoLvlPlanner:
         self.l1_planner = l1_planner
         self.l2_planner = l2_planner
         self.l2_step_skip = l2_step_skip
+        self.action_free = getattr(l1_planner, "action_free", False) or getattr(
+            l2_planner, "action_free", False
+        )
 
     def reset_targets(self, targets: torch.Tensor, repr_input: bool = True):
         self.l2_planner.reset_targets(targets, repr_input=repr_input)

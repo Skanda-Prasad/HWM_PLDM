@@ -25,9 +25,9 @@ def create_pixel_mapper(env_name):
 
 STATS = {
     "maze2d_large_diverse": {
-        "state_mean": torch.tensor([146.5709, 120.0509,  93.3956]),
+        "state_mean": torch.tensor([146.5709, 120.0509, 93.3956]),
         "state_std": torch.tensor([84.9847, 45.3689, 10.3962]),
-        "action_mean": torch.tensor([ 0.0004, -0.0022]),
+        "action_mean": torch.tensor([0.0004, -0.0022]),
         "action_std": torch.tensor([0.4095, 0.4082]),
         "location_mean": torch.tensor([4.3646, 4.2948]),
         "location_std": torch.tensor([2.3662, 2.3378]),
@@ -117,20 +117,33 @@ class Normalizer:
                 sample = next(it)
 
             load_l1 = getattr(dataset.dataset, "load_l1", True)
-                        
+
             if load_l1:
                 states = sample.states if cls._has_attr(sample, "states") else None
                 locations = sample.locations
                 actions = sample.actions
-                proprio_vel = sample.proprio_vel if cls._has_attr(sample, "proprio_vel") else None
-                proprio_pos = sample.proprio_pos if cls._has_attr(sample, "proprio_pos") else None
+                proprio_vel = (
+                    sample.proprio_vel if cls._has_attr(sample, "proprio_vel") else None
+                )
+                proprio_pos = (
+                    sample.proprio_pos if cls._has_attr(sample, "proprio_pos") else None
+                )
             else:
-                states = sample.l2_states if cls._has_attr(sample, "l2_states") else None
+                states = (
+                    sample.l2_states if cls._has_attr(sample, "l2_states") else None
+                )
                 locations = sample.l2_locations
                 actions = sample.l2_actions
-                proprio_vel = sample.l2_proprio_vel if cls._has_attr(sample, "l2_proprio_vel") else None
-                proprio_pos = sample.l2_proprio_pos if cls._has_attr(sample, "l2_proprio_pos") else None
-
+                proprio_vel = (
+                    sample.l2_proprio_vel
+                    if cls._has_attr(sample, "l2_proprio_vel")
+                    else None
+                )
+                proprio_pos = (
+                    sample.l2_proprio_pos
+                    if cls._has_attr(sample, "l2_proprio_pos")
+                    else None
+                )
 
             if states is not None:
                 if len(states.shape) == 5:  # image BxTxCxHxW
@@ -382,6 +395,20 @@ class Normalizer:
             )
         if self._has_attr(sample, "l2_actions"):
             replaced["l2_actions"] = self.normalize_l2_action(sample.l2_actions)
+        if self._has_attr(sample, "l2_dense_states"):
+            replaced["l2_dense_states"] = self.normalize_state(sample.l2_dense_states)
+        if self._has_attr(sample, "l2_dense_locations"):
+            replaced["l2_dense_locations"] = self.normalize_location(
+                sample.l2_dense_locations
+            )
+        if self._has_attr(sample, "l2_dense_proprio_pos"):
+            replaced["l2_dense_proprio_pos"] = self.normalize_proprio_pos(
+                sample.l2_dense_proprio_pos
+            )
+        if self._has_attr(sample, "l2_dense_proprio_vel"):
+            replaced["l2_dense_proprio_vel"] = self.normalize_proprio_vel(
+                sample.l2_dense_proprio_vel
+            )
 
         return sample._replace(**replaced)
 

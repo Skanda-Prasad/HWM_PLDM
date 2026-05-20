@@ -476,7 +476,6 @@ class Trainer:
 
                 # move to cuda and swap batch and time
                 s = batch.states.cuda(non_blocking=True).transpose(0, 1)
-                a = batch.actions.cuda(non_blocking=True).transpose(0, 1)
 
                 # utils.plot_from_batch(s)
 
@@ -491,7 +490,11 @@ class Trainer:
                     batch, device=s.device, include_l2=not self.config.hjepa.disable_l2
                 )
 
-                forward_result = self.model.forward_posterior(s, a, **optional_fields)
+                forward_result = self.model.forward_posterior(
+                    s,
+                    actions=None,
+                    **optional_fields,
+                )
 
                 loss_infos = []
 
@@ -506,6 +509,8 @@ class Trainer:
                         objective(batch, [forward_result.level1, forward_result.level2])
                         for objective in self.objectives_l2
                     ]
+                    if forward_result.action_free_loss is not None:
+                        loss_infos.append(forward_result.action_free_loss)
 
                 total_loss = sum([loss_info.total_loss for loss_info in loss_infos])
                 if total_loss.isnan():
@@ -577,13 +582,16 @@ class Trainer:
         for step, batch in tqdm(enumerate(self.val_ds)):
             # move to cuda and swap batch and time
             s = batch.states.cuda(non_blocking=True).transpose(0, 1)
-            a = batch.actions.cuda(non_blocking=True).transpose(0, 1)
 
             optional_fields = get_optional_fields(
                 batch, device=s.device, include_l2=not self.config.hjepa.disable_l2
             )
 
-            forward_result = self.model.forward_posterior(s, a, **optional_fields)
+            forward_result = self.model.forward_posterior(
+                s,
+                actions=None,
+                **optional_fields,
+            )
 
             loss_infos = []
 
@@ -598,6 +606,8 @@ class Trainer:
                     objective(batch, [forward_result.level1, forward_result.level2])
                     for objective in self.objectives_l2
                 ]
+                if forward_result.action_free_loss is not None:
+                    loss_infos.append(forward_result.action_free_loss)
 
             for loss_info in loss_infos:
                 for attr in loss_info._fields:
@@ -636,6 +646,7 @@ class Trainer:
             if (
                 (not self.config.hjepa.disable_l2)
                 and (self.model.level2 is not None)
+                and not getattr(self.model.level2, "action_free", False)
                 and (self.config.eval_cfg.l2_latent_bounds_percentile > 0)
             ):
                 max_batches = 5 if self.config.quick_debug else 100

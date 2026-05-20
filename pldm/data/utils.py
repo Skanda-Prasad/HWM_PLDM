@@ -29,9 +29,14 @@ def get_optional_fields(data, device="cuda", transpose_TB=True, include_l2=True)
     if include_l2:
         fields += [
             "l2_states",
+            "l2_locations",
             "l2_proprio_vel",
             "l2_proprio_pos",
             "l2_actions",
+            "l2_dense_states",
+            "l2_dense_locations",
+            "l2_dense_proprio_vel",
+            "l2_dense_proprio_pos",
         ]
 
     return_dict = {}

@@ -83,9 +83,7 @@ class ObjectivesConfig:
                     )
                 )
             elif objective_type == ObjectiveType.IDM:
-                objectives.append(
-                    IDMObjective(self.idm, name_prefix=name_prefix, repr_dim=repr_dim)
-                )
+                continue
             elif objective_type == ObjectiveType.KL:
                 objectives.append(KLObjective(self.kl, name_prefix=name_prefix))
             elif objective_type == ObjectiveType.Prediction:

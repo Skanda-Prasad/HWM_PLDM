@@ -17,6 +17,10 @@ class D4RLSample(NamedTuple):
     l2_proprio_vel: torch.Tensor
     l2_proprio_pos: torch.tensor
     l2_actions: torch.Tensor
+    l2_dense_states: torch.Tensor
+    l2_dense_locations: torch.Tensor
+    l2_dense_proprio_vel: torch.Tensor
+    l2_dense_proprio_pos: torch.Tensor
 
 
 @dataclass

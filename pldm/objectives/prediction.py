@@ -80,7 +80,7 @@ class PredictionObjective(torch.nn.Module):
                 1, ensemble_size, *([1] * (encodings.dim() - 1))
             )
 
-        pred_loss = (encodings - predictions).pow(2).mean()
+        pred_loss = (encodings - predictions).abs().mean()
 
         return PredictionLossInfo(
             total_loss=pred_loss * self.config.global_coeff,

@@ -90,8 +90,6 @@ class MPCEvaluator(ABC):
             l2: whether to construct a level 2 planner
             l1_to_l2: whether to construct a level 1 planner for hierarchical planning
         """
-        latent_actions = l2 and self.model.level2.config.predictor.z_dim > 0
-
         if l2:
             config = self.config.level2
             model = self.model.level2
@@ -113,6 +111,10 @@ class MPCEvaluator(ABC):
                 loss_coeff_last=config.loss_coeff_last,
                 pred_encoder=self.model.level2.backbone if l1_to_l2 else None,
             )
+
+        latent_actions = getattr(model, "action_free", False) or (
+            l2 and model.config.predictor.z_dim > 0
+        )
 
         dynamic_bounds = None
         if (
@@ -374,7 +376,9 @@ class MPCEvaluator(ABC):
         else:
             visual_targets = None
 
-        targets_t = self._encode_targets(envs, bilevel_planning=bilevel_planning, squeeze_target=False)
+        targets_t = self._encode_targets(
+            envs, bilevel_planning=bilevel_planning, squeeze_target=False
+        )
         planner.reset_targets(targets_t, repr_input=True)
 
         observation_history = [torch.stack([e.get_obs() for e in envs])]
@@ -528,6 +532,13 @@ class MPCEvaluator(ABC):
                     for j in range(len(envs))
                 ]
             else:
+                if getattr(planner, "action_free", False):
+                    raise NotImplementedError(
+                        "Action-free planning returns latent actions. Environment "
+                        "execution requires an environment-specific action decoder "
+                        "or inverse-kinematics layer, which is intentionally not "
+                        "implemented here."
+                    )
                 results = [
                     envs[j].step(
                         planned_actions[j, 0].detach().cpu().contiguous().numpy()

@@ -37,6 +37,13 @@ eval_every_n_epochs: 2
 eval_mpcs: 20
 eval_only: false
 hjepa:
+  idm_hidden_dim: 512
+  idm_num_heads: 8
+  num_high_level_queries: 4
+  segmentation_temperature: 1.0
+  segmentation_threshold: 0.3
+  consistency_loss_weight: 0.5
+  contiguity_loss_weight: 0.1
   l1_n_steps: *n_steps
   train_l1: true
   freeze_l1: false
@@ -78,7 +85,6 @@ objectives_l1:
     arch_subclass: a
   objectives:
   - ObjectiveType.VICRegObs
-  - ObjectiveType.IDM
   - ObjectiveType.PredictionProprio
   probe:
     coeff: 1
